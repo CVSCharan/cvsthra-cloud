@@ -7,6 +7,7 @@ const PG_TEST_FILES = [
   "tests/postgresConversations.test.ts",
   "tests/postgresIdentity.test.ts",
   "tests/postgresMigrations.test.ts",
+  "tests/postgresDeviceIdentity.test.ts",
 ];
 
 const ALLOWED_TEST_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "postgres"]);
@@ -53,10 +54,13 @@ async function resetSharedPostgresDb(connectionString: string) {
   const pool = new Pool({ connectionString });
   try {
     await pool.query(`
+      DROP SCHEMA IF EXISTS cvsthra_auth CASCADE;
       DROP SCHEMA IF EXISTS public CASCADE;
       CREATE SCHEMA public;
+      GRANT USAGE ON SCHEMA public TO PUBLIC;
       DROP SCHEMA IF EXISTS drizzle CASCADE;
       DROP ROLE IF EXISTS orp_app;
+      DROP ROLE IF EXISTS orp_auth_lookup;
     `);
   } finally {
     await pool.end();
