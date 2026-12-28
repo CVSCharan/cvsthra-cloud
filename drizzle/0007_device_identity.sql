@@ -24,6 +24,8 @@ BEGIN
 END $$;
 
 -- 2. Dedicated non-superuser lookup role & restricted auth schema.
+-- Note for managed PostgreSQL (e.g., Neon): if the migration role lacks CREATEROLE,
+-- pre-provision `orp_auth_lookup` (NOLOGIN NOSUPERUSER NOBYPASSRLS) alongside `orp_app`.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'orp_auth_lookup') THEN
@@ -32,7 +34,7 @@ BEGIN
 END $$;
 
 CREATE SCHEMA IF NOT EXISTS cvsthra_auth;
-REVOKE ALL ON SCHEMA cvsthra_auth FROM PUBLIC;
+REVOKE ALL ON SCHEMA cvsthra_auth FROM PUBLIC, orp_app, orp_auth_lookup;
 GRANT USAGE ON SCHEMA cvsthra_auth TO orp_app, orp_auth_lookup;
 GRANT USAGE ON SCHEMA public TO orp_app, orp_auth_lookup;
 

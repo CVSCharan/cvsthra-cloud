@@ -222,4 +222,79 @@ describe.skipIf(!canRunPg)("PostgreSQL 0007 device identity, bootstrap, and FORC
       client.release();
     }
   });
+
+  it("enforces least-privilege role boundaries, revoked-device fail-closed, audit isolation, and search_path safety", async () => {
+    // 1. orp_app cannot assume orp_auth_lookup, and orp_auth_lookup has zero privileges on unrelated tenant tables
+    const privs = await adminPool.query(`
+      SELECT
+        pg_has_role('orp_app', 'orp_auth_lookup', 'MEMBER') AS app_is_lookup_member,
+        has_table_privilege('orp_auth_lookup', 'public.projects', 'SELECT') AS lookup_can_read_projects,
+        has_table_privilege('orp_auth_lookup', 'public.user_keys', 'SELECT') AS lookup_can_read_keys,
+        has_schema_privilege('orp_auth_lookup', 'cvsthra_auth', 'CREATE') AS lookup_can_create_in_auth,
+        has_schema_privilege('orp_app', 'cvsthra_auth', 'CREATE') AS app_can_create_in_auth
+    `);
+    expect(privs.rows[0]).toEqual({
+      app_is_lookup_member: false,
+      lookup_can_read_projects: false,
+      lookup_can_read_keys: false,
+      lookup_can_create_in_auth: false,
+      app_can_create_in_auth: false,
+    });
+
+    // 2. Direct SELECT on public.devices and public.device_audit_events without GUC returns 0 rows
+    expect((await appPool.query(`SELECT id FROM public.devices`)).rows).toEqual([]);
+    expect((await appPool.query(`SELECT id FROM public.device_audit_events`)).rows).toEqual([]);
+
+    // 3. Audit event cross-tenant isolation
+    await adminPool.query(
+      `INSERT INTO public.device_audit_events (device_id, user_id, event_type, ip_hash)
+       VALUES ($1, $2, 'paired', 'iphash_a')`,
+      [DEVICE_A, USER_A],
+    );
+    const client = await appPool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [USER_B]);
+      expect((await client.query(`SELECT id FROM public.device_audit_events`)).rows).toEqual([]);
+      await expect(
+        client.query(
+          `INSERT INTO public.device_audit_events (device_id, user_id, event_type) VALUES ($1, $2, 'paired')`,
+          [DEVICE_A, USER_A],
+        ),
+      ).rejects.toThrow(/row-level security policy/i);
+      await client.query("ROLLBACK");
+    } finally {
+      client.release();
+    }
+
+    // 4. pg_temp shadowing cannot hijack cvsthra_auth.lookup_device_by_token_hash
+    const shadowClient = await appPool.connect();
+    try {
+      await shadowClient.query("BEGIN");
+      await shadowClient.query(`SET LOCAL search_path = pg_temp, public`);
+      await shadowClient.query(
+        `CREATE TEMP TABLE device_credentials (device_id UUID, user_id UUID, token_hash BYTEA, scopes TEXT[], status TEXT, expires_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ)`,
+      );
+      const res = await shadowClient.query(
+        `SELECT device_id FROM cvsthra_auth.lookup_device_by_token_hash($1)`,
+        [sha256Buf("cvsthra_dev_active_secret_123")],
+      );
+      expect(res.rows).toHaveLength(1);
+      expect(res.rows[0].device_id).toBe(DEVICE_A);
+      await shadowClient.query("ROLLBACK");
+    } finally {
+      shadowClient.release();
+    }
+
+    // 5. Revoking the device fails closed even when the credential row itself is still 'active'
+    await adminPool.query(
+      `UPDATE public.devices SET status = 'revoked', revoked_at = NOW() WHERE id = $1`,
+      [DEVICE_A],
+    );
+    const revokedDeviceLookup = await appPool.query(
+      `SELECT device_id FROM cvsthra_auth.lookup_device_by_token_hash($1)`,
+      [sha256Buf("cvsthra_dev_active_secret_123")],
+    );
+    expect(revokedDeviceLookup.rows).toEqual([]);
+  });
 });
