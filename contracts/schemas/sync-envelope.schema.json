@@ -26,6 +26,40 @@
     "deleted_at": { "type": ["string", "null"], "format": "date-time" },
     "origin": { "type": "string", "enum": ["gateway", "cloud", "desktop"] },
     "idempotency_key": { "type": "string", "minLength": 8, "maxLength": 128 },
-    "payload": { "type": "object" }
+    "payload": {
+      "allOf": [
+        { "type": "object" },
+        { "$ref": "#/$defs/noSecrets" }
+      ]
+    }
+  },
+  "$defs": {
+    "noSecrets": {
+      "anyOf": [
+        { "type": ["string", "number", "integer", "boolean", "null"] },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/noSecrets" }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "not": {
+              "enum": [
+                "api_key",
+                "raw_secret",
+                "refresh_token",
+                "password",
+                "authorization",
+                "x-api-key",
+                "openrouter_api_key",
+                "gateway_api_key"
+              ]
+            }
+          },
+          "additionalProperties": { "$ref": "#/$defs/noSecrets" }
+        }
+      ]
+    }
   }
 }

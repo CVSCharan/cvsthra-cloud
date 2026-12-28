@@ -16,6 +16,8 @@
     "build:cli": "bun build --compile src/cli/main.ts --outfile dist/orp-cloud",
     "build": "tsc --noEmit",
     "test": "bun test ./tests",
+    "test:pg": "bun run scripts/run-pg-tests.ts",
+    "contracts:manifest": "bun run scripts/build-contract-manifest.ts",
     "typecheck": "tsc --noEmit",
     "db:generate": "bun --bun drizzle-kit generate",
     "db:migrate": "bun run scripts/migrate.ts"
@@ -34,6 +36,8 @@
     "@types/bun": "^1.2.4",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.11.11",
+    "ajv": "^8.21.0",
+    "ajv-formats": "^3.0.1",
     "drizzle-kit": "^0.30.5",
     "typescript": "^5.8.2"
   }

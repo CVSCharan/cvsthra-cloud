@@ -1,9 +1,24 @@
 import { describe, expect, test } from "bun:test";
+import Ajv2020 from "ajv/dist/2020";
+import addFormats from "ajv-formats";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { buildManifestObject } from "../scripts/build-contract-manifest";
+import { buildOpenApiSpec } from "../src/api/docs";
 
-const SchemaDir = path.resolve(import.meta.dir, "../contracts/schemas");
+const ContractsDir = path.resolve(import.meta.dir, "../contracts");
+const SchemaDir = path.join(ContractsDir, "schemas");
+const FixturesPath = path.join(ContractsDir, "fixtures/canonical-fixtures.json");
+const ManifestPath = path.join(ContractsDir, "manifest.json");
+
+const EXPECTED_SCHEMAS = [
+  "provider-account.schema.json",
+  "routing-profile.schema.json",
+  "usage-snapshot.schema.json",
+  "sync-envelope.schema.json",
+  "error-envelope.schema.json",
+] as const;
 
 const ProviderAccountZ = z
   .object({
@@ -41,16 +56,22 @@ const UsageSnapshotZ = z
   })
   .strict();
 
+function createAjvValidator() {
+  const ajv = new Ajv2020({
+    allErrors: true,
+    strict: true,
+    allowUnionTypes: true,
+    coerceTypes: false,
+    removeAdditional: false,
+  });
+  addFormats(ajv);
+  return ajv;
+}
+
 describe("Canonical shared JSON Schemas (Phase 1B.1)", () => {
-  test("all 5 shared JSON Schemas exist, are strict (additionalProperties: false), and forbid raw secrets", () => {
-    const expected = [
-      "provider-account.schema.json",
-      "routing-profile.schema.json",
-      "usage-snapshot.schema.json",
-      "sync-envelope.schema.json",
-      "error-envelope.schema.json",
-    ];
-    for (const name of expected) {
+  test("all 5 shared JSON Schemas exist, are strict Draft 2020-12, and forbid raw secrets", () => {
+    const ajv = createAjvValidator();
+    for (const name of EXPECTED_SCHEMAS) {
       const schema = JSON.parse(fs.readFileSync(path.join(SchemaDir, name), "utf8")) as Record<
         string,
         unknown
@@ -61,10 +82,64 @@ describe("Canonical shared JSON Schemas (Phase 1B.1)", () => {
       expect("api_key" in props).toBe(false);
       expect("raw_secret" in props).toBe(false);
       expect("refresh_token" in props).toBe(false);
+      expect(() => ajv.compile(schema)).not.toThrow();
     }
   });
 
-  test("positive and negative fixtures validate strict boundaries and reject raw credentials", () => {
+  test("contracts/manifest.json matches deterministic SHA-256 checksums", () => {
+    const manifestOnDisk = JSON.parse(fs.readFileSync(ManifestPath, "utf8"));
+    const computed = buildManifestObject();
+    expect(manifestOnDisk).toEqual(computed);
+  });
+
+  test("canonical-fixtures.json validates identically under Ajv2020", () => {
+    const ajv = createAjvValidator();
+    const validators = new Map<string, ReturnType<Ajv2020["compile"]>>();
+    for (const name of EXPECTED_SCHEMAS) {
+      const schema = JSON.parse(fs.readFileSync(path.join(SchemaDir, name), "utf8"));
+      validators.set(name, ajv.compile(schema));
+    }
+
+    const corpus = JSON.parse(fs.readFileSync(FixturesPath, "utf8")) as {
+      contract_version: string;
+      fixtures: Array<{
+        id: string;
+        schema: string;
+        valid: boolean;
+        data: unknown;
+      }>;
+    };
+
+    expect(corpus.contract_version).toBe("1.0.0");
+    expect(corpus.fixtures.length).toBeGreaterThanOrEqual(15);
+
+    for (const fixture of corpus.fixtures) {
+      const validate = validators.get(fixture.schema);
+      expect(validate).toBeDefined();
+      const result = validate!(fixture.data);
+      expect(result).toBe(fixture.valid);
+    }
+  });
+
+  test("OpenAPI ErrorEnvelope matches canonical error-envelope.schema.json", () => {
+    const canonical = JSON.parse(
+      fs.readFileSync(path.join(SchemaDir, "error-envelope.schema.json"), "utf8")
+    ) as {
+      additionalProperties: boolean;
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const spec = buildOpenApiSpec("http://localhost:3000");
+    const openApiError = spec.components.schemas.ErrorEnvelope;
+
+    expect(openApiError.additionalProperties).toBe(canonical.additionalProperties);
+    expect(openApiError.required).toEqual(canonical.required);
+    expect(Object.keys(openApiError.properties).sort()).toEqual(
+      Object.keys(canonical.properties).sort()
+    );
+  });
+
+  test("Zod parity for ProviderAccount and UsageSnapshot", () => {
     expect(
       ProviderAccountZ.safeParse({
         contract_version: "1.0.0",
@@ -79,7 +154,6 @@ describe("Canonical shared JSON Schemas (Phase 1B.1)", () => {
       }).success
     ).toBe(true);
 
-    // Unknown/secret field must fail strict validation
     expect(
       ProviderAccountZ.safeParse({
         contract_version: "1.0.0",
