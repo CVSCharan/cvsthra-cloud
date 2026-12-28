@@ -35,6 +35,13 @@ const pgCtlBin = findBin("pg_ctl");
 const psqlBin = findBin("psql");
 const testPostgresUrl = process.env.TEST_POSTGRES_URL?.trim() || "";
 const canRunPg = Boolean(testPostgresUrl || (initdbBin && pgCtlBin && psqlBin));
+const requirePgTests = process.env.REQUIRE_PG_TESTS === "1";
+
+if (requirePgTests && !canRunPg) {
+  throw new Error(
+    "PostgreSQL integration tests are required (REQUIRE_PG_TESTS=1) but neither TEST_POSTGRES_URL nor local Postgres binaries were found.",
+  );
+}
 
 const OWNER = "a0000000-0000-4000-8000-00000000000a";
 const EDITOR = "e0000000-0000-4000-8000-00000000000e";
