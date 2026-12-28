@@ -31,6 +31,12 @@ export function buildOpenApiSpec(serverUrl: string) {
           bearerFormat: "JWT",
           description: "HS256 JWT issued by /api/auth/github/callback, /api/auth/google/callback, or /api/auth/demo-login.",
         },
+        DeviceBearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "cvsthra_dev_<opaque>",
+          description: "Scoped 256-bit opaque device credential issued by /api/devices/pairing/exchange.",
+        },
         SessionCookie: {
           type: "apiKey",
           in: "cookie",
@@ -357,6 +363,103 @@ export function buildOpenApiSpec(serverUrl: string) {
             "200": { description: "JSON-RPC 2.0 MCP response" },
             "401": { description: "Authentication required" },
           },
+        },
+      },
+      "/api/devices/pairing/start": {
+        post: {
+          operationId: "startDevicePairing",
+          summary: "Initiate device pairing with PKCE S256 challenge",
+          tags: ["Devices"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "global",
+          responses: { "200": { description: "Signed pairing_token" }, "429": { description: "Rate limited" } },
+        },
+      },
+      "/api/devices/pairing/approve": {
+        post: {
+          operationId: "approveDevicePairing",
+          summary: "Explicit human-user consent to link a device",
+          tags: ["Devices"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          security: [{ BearerAuth: [] }, { SessionCookie: [] }],
+          responses: { "200": { description: "Single-use pairing_code" }, "401": { description: "Human auth required" } },
+        },
+      },
+      "/api/devices/pairing/exchange": {
+        post: {
+          operationId: "exchangeDevicePairing",
+          summary: "Exchange pairing_code and PKCE code_verifier for opaque device credential",
+          tags: ["Devices"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          responses: { "200": { description: "Issued device_token (no-store)" }, "401": { description: "Invalid code or verifier" } },
+        },
+      },
+      "/api/devices": {
+        get: {
+          operationId: "listDevices",
+          summary: "List devices owned by the authenticated human user",
+          tags: ["Devices"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          security: [{ BearerAuth: [] }, { SessionCookie: [] }],
+          responses: { "200": { description: "Device metadata list" } },
+        },
+      },
+      "/api/devices/self": {
+        get: {
+          operationId: "getDeviceSelf",
+          summary: "Inspect current authenticated device status and scopes",
+          tags: ["Devices"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          security: [{ DeviceBearerAuth: [] }],
+          responses: { "200": { description: "Device status" }, "401": { description: "Invalid or revoked device credential" } },
+        },
+      },
+      "/api/devices/self/rotate": {
+        post: {
+          operationId: "rotateDeviceSelfCredential",
+          summary: "Atomically rotate the authenticated device's opaque credential",
+          tags: ["Devices"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          security: [{ DeviceBearerAuth: [] }],
+          responses: { "200": { description: "New device_token (no-store)" }, "409": { description: "Idempotency conflict" } },
+        },
+      },
+      "/api/devices/self/unlink": {
+        post: {
+          operationId: "unlinkDeviceSelf",
+          summary: "Unlink and revoke the authenticated device",
+          tags: ["Devices"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          security: [{ DeviceBearerAuth: [] }],
+          responses: { "200": { description: "Device unlinked" } },
+        },
+      },
+      "/api/devices/{id}": {
+        get: {
+          operationId: "getDeviceById",
+          summary: "Get device metadata by ID (human user session)",
+          tags: ["Devices"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          security: [{ BearerAuth: [] }, { SessionCookie: [] }],
+          responses: { "200": { description: "Device metadata" }, "404": { description: "Not found" } },
+        },
+      },
+      "/api/devices/{id}/revoke": {
+        post: {
+          operationId: "revokeDeviceById",
+          summary: "Revoke a linked device and its active credentials",
+          tags: ["Devices"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          security: [{ BearerAuth: [] }, { SessionCookie: [] }],
+          responses: { "200": { description: "Device revoked" }, "404": { description: "Not found" } },
         },
       },
       "/api/projects": {

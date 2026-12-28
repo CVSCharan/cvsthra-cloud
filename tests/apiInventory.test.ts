@@ -16,7 +16,7 @@ describe("Cloud API route inventory & OpenAPI coverage (Phase 1B.1)", () => {
     };
 
     const actualOps = new Set<string>();
-    for (const file of ["src/api/app.ts", "src/api/conversations.ts"]) {
+    for (const file of ["src/api/app.ts", "src/api/conversations.ts", "src/api/devices.ts"]) {
       const txt = fs.readFileSync(path.join(root, file), "utf8");
       const re = /app\.(get|post|put|patch|delete)\(\s*"([^"]+)"/g;
       let m: RegExpExecArray | null;
@@ -50,10 +50,10 @@ describe("Cloud API route inventory & OpenAPI coverage (Phase 1B.1)", () => {
       expect(docOps.has(op)).toBe(true);
     }
 
-    expect(inv.total_operations).toBe(46);
+    expect(inv.total_operations).toBe(55);
     expect(inv.category_counts).toEqual({
       system_docs_health: 4,
-      auth_identity: 11,
+      auth_identity: 20,
       byok_finops_quota: 5,
       runner_mcp: 6,
       projects_members_conversations: 17,
