@@ -41,11 +41,14 @@ export function buildOpenApiSpec(serverUrl: string) {
       schemas: {
         ErrorEnvelope: {
           type: "object",
-          required: ["error"],
+          additionalProperties: false,
+          required: ["contract_version", "error", "code"],
           properties: {
-            error: { type: "string" },
-            code: { type: "string" },
-            request_id: { type: "string" },
+            contract_version: { type: "string", const: "1.0.0" },
+            error: { type: "string", minLength: 1 },
+            code: { type: "string", minLength: 1, maxLength: 64 },
+            request_id: { type: ["string", "null"] },
+            retryable: { type: "boolean" },
           },
         },
       },
