@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { buildOpenApiSpec } from "../src/api/docs";
 
-describe("Cloud API route inventory (Phase 1B.1)", () => {
-  test("reconciles 100% of registered handlers in app.ts and conversations.ts", () => {
+describe("Cloud API route inventory & OpenAPI coverage (Phase 1B.1)", () => {
+  test("reconciles 100% of registered handlers and OpenAPI 3.1 operations with unique operationIds", () => {
     const root = path.resolve(import.meta.dir, "..");
     const inv = JSON.parse(
       fs.readFileSync(path.join(root, "docs/api/cloud-route-inventory.json"), "utf8")
@@ -28,6 +29,25 @@ describe("Cloud API route inventory (Phase 1B.1)", () => {
     expect(invOps.size).toBe(actualOps.size);
     for (const op of actualOps) {
       expect(invOps.has(op)).toBe(true);
+    }
+
+    const spec = buildOpenApiSpec("https://api.example.invalid");
+    expect(spec.openapi).toBe("3.1.0");
+    const docOps = new Set<string>();
+    const opIds = new Set<string>();
+    for (const [p, methods] of Object.entries(spec.paths)) {
+      const norm = p.replace(/\{([^}]+)\}/g, ":$1");
+      for (const [m, op] of Object.entries(methods as Record<string, { operationId?: string }>)) {
+        docOps.add(`${m.toUpperCase()} ${norm}`);
+        expect(op.operationId).toBeTruthy();
+        expect(opIds.has(String(op.operationId))).toBe(false);
+        opIds.add(String(op.operationId));
+      }
+    }
+
+    expect(docOps.size).toBe(actualOps.size);
+    for (const op of actualOps) {
+      expect(docOps.has(op)).toBe(true);
     }
 
     expect(inv.total_operations).toBe(46);

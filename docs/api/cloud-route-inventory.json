@@ -2,7 +2,7 @@
   "version": "phase-1b1-inventory-v1",
   "baseline_branch": "feat/phase-1b-integration",
   "total_operations": 46,
-  "openapi_documented_operations": 15,
+  "openapi_documented_operations": 46,
   "category_counts": {
     "system_docs_health": 4,
     "auth_identity": 11,
@@ -21,7 +21,7 @@
       "auth": "none",
       "authorization": "public",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -32,7 +32,7 @@
       "auth": "none",
       "authorization": "public",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -43,7 +43,7 @@
       "auth": "none",
       "authorization": "public",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -98,7 +98,7 @@
       "auth": "none",
       "authorization": "public",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -109,7 +109,7 @@
       "auth": "none",
       "authorization": "public",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -120,7 +120,7 @@
       "auth": "none",
       "authorization": "public",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -131,7 +131,7 @@
       "auth": "none",
       "authorization": "public",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -142,7 +142,7 @@
       "auth": "session_or_bearer",
       "authorization": "authenticated_actor",
       "tenant_scope": "user",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "DELETE",
@@ -153,7 +153,7 @@
       "auth": "session_or_bearer",
       "authorization": "authenticated_actor",
       "tenant_scope": "user",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -164,7 +164,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "POST",
@@ -175,7 +175,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_owner",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "PATCH",
@@ -186,7 +186,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_owner",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "DELETE",
@@ -197,7 +197,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_owner",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "POST",
@@ -219,7 +219,7 @@
       "auth": "none",
       "authorization": "ENABLE_DEV_LOGIN",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "PUT",
@@ -296,7 +296,7 @@
       "auth": "session_or_bearer",
       "authorization": "authenticated_actor",
       "tenant_scope": "user",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "POST",
@@ -340,7 +340,7 @@
       "auth": "session_or_bearer",
       "authorization": "role:admin",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "POST",
@@ -351,7 +351,7 @@
       "auth": "session_or_bearer",
       "authorization": "role:admin",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "PATCH",
@@ -362,7 +362,7 @@
       "auth": "session_or_bearer",
       "authorization": "role:admin",
       "tenant_scope": "global",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "POST",
@@ -384,7 +384,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "POST",
@@ -395,7 +395,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "PATCH",
@@ -406,7 +406,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "DELETE",
@@ -417,7 +417,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -428,7 +428,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -439,7 +439,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "POST",
@@ -450,7 +450,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -461,7 +461,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "PATCH",
@@ -472,7 +472,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "DELETE",
@@ -483,7 +483,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "GET",
@@ -494,7 +494,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "POST",
@@ -505,7 +505,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     },
     {
       "method": "POST",
@@ -516,7 +516,7 @@
       "auth": "session_or_bearer",
       "authorization": "project_member",
       "tenant_scope": "user_or_project",
-      "openapi_documented": false
+      "openapi_documented": true
     }
   ]
 }
