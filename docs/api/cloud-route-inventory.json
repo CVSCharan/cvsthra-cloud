@@ -1,15 +1,16 @@
 {
   "version": "phase-1b1-inventory-v1",
   "baseline_branch": "feat/phase-1b-integration",
-  "total_operations": 55,
-  "openapi_documented_operations": 55,
+  "total_operations": 58,
+  "openapi_documented_operations": 58,
   "category_counts": {
     "system_docs_health": 4,
     "auth_identity": 20,
     "projects_members_conversations": 17,
     "byok_finops_quota": 5,
     "runner_mcp": 6,
-    "administration": 3
+    "administration": 3,
+    "sync": 3
   },
   "routes": [
     {
@@ -526,6 +527,9 @@
     { "method": "POST", "path": "/api/devices/self/rotate", "source": "src/api/devices.ts", "category": "auth_identity", "classification": "public_contract", "auth": "device_bearer", "authorization": "device_principal", "tenant_scope": "user", "openapi_documented": true },
     { "method": "POST", "path": "/api/devices/self/unlink", "source": "src/api/devices.ts", "category": "auth_identity", "classification": "public_contract", "auth": "device_bearer", "authorization": "device_principal", "tenant_scope": "user", "openapi_documented": true },
     { "method": "GET", "path": "/api/devices/:id", "source": "src/api/devices.ts", "category": "auth_identity", "classification": "public_contract", "auth": "session_or_bearer", "authorization": "human_member", "tenant_scope": "user", "openapi_documented": true },
-    { "method": "POST", "path": "/api/devices/:id/revoke", "source": "src/api/devices.ts", "category": "auth_identity", "classification": "public_contract", "auth": "session_or_bearer", "authorization": "human_member", "tenant_scope": "user", "openapi_documented": true }
+    { "method": "POST", "path": "/api/devices/:id/revoke", "source": "src/api/devices.ts", "category": "auth_identity", "classification": "public_contract", "auth": "session_or_bearer", "authorization": "human_member", "tenant_scope": "user", "openapi_documented": true },
+    { "method": "GET", "path": "/api/sync/:resource_type/:resource_id", "source": "src/api/sync.ts", "category": "sync", "classification": "public_contract", "auth": "session_or_device_bearer", "authorization": "user_or_scoped_device", "tenant_scope": "user", "openapi_documented": true },
+    { "method": "PUT", "path": "/api/sync/:resource_type/:resource_id", "source": "src/api/sync.ts", "category": "sync", "classification": "public_contract", "auth": "session_or_device_bearer", "authorization": "user_or_scoped_device", "tenant_scope": "user", "openapi_documented": true },
+    { "method": "DELETE", "path": "/api/sync/:resource_type/:resource_id", "source": "src/api/sync.ts", "category": "sync", "classification": "public_contract", "auth": "session_or_device_bearer", "authorization": "user_or_scoped_device", "tenant_scope": "user", "openapi_documented": true }
   ]
 }

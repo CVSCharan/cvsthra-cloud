@@ -9,6 +9,7 @@ const PG_TEST_FILES = [
   "tests/postgresMigrations.test.ts",
   "tests/postgresDeviceIdentity.test.ts",
   "tests/postgresDeviceAuth.test.ts",
+  "tests/postgresSync.test.ts",
 ];
 
 const ALLOWED_TEST_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "postgres"]);
