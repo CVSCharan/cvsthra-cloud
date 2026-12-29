@@ -651,6 +651,66 @@ export function buildOpenApiSpec(serverUrl: string) {
           responses: { "200": { description: "text/event-stream assistant reply" } },
         },
       },
+      "/api/sync/{resource_type}/{resource_id}": {
+        get: {
+          operationId: "getSyncEnvelope",
+          summary: "Fetch allowlisted sync envelope by resource type and id",
+          tags: ["Sync"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          security: [{ BearerAuth: [] }, { SessionCookie: [] }, { DeviceBearerAuth: [] }],
+          parameters: [
+            { name: "resource_type", in: "path", required: true, schema: { type: "string" } },
+            { name: "resource_id", in: "path", required: true, schema: { type: "string" } },
+          ],
+          responses: {
+            "200": { description: "SyncEnvelope JSON with ETag revision header" },
+            "401": { description: "Unauthorized" },
+            "403": { description: "Insufficient device scope" },
+            "404": { description: "Sync resource not found" },
+          },
+        },
+        put: {
+          operationId: "putSyncEnvelope",
+          summary: "Upsert allowlisted sync envelope with atomic If-Match and Idempotency-Key",
+          tags: ["Sync"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          security: [{ BearerAuth: [] }, { SessionCookie: [] }, { DeviceBearerAuth: [] }],
+          parameters: [
+            { name: "resource_type", in: "path", required: true, schema: { type: "string" } },
+            { name: "resource_id", in: "path", required: true, schema: { type: "string" } },
+          ],
+          responses: {
+            "200": { description: "SyncEnvelope updated" },
+            "201": { description: "SyncEnvelope created" },
+            "400": { description: "Invalid sync payload or missing Idempotency-Key" },
+            "401": { description: "Unauthorized" },
+            "403": { description: "Insufficient device scope" },
+            "409": { description: "Revision conflict (If-Match) or idempotency conflict" },
+          },
+        },
+        delete: {
+          operationId: "deleteSyncEnvelope",
+          summary: "Soft-delete allowlisted sync envelope with atomic If-Match and Idempotency-Key",
+          tags: ["Sync"],
+          "x-visibility": "public_contract",
+          "x-tenant-scope": "user",
+          security: [{ BearerAuth: [] }, { SessionCookie: [] }, { DeviceBearerAuth: [] }],
+          parameters: [
+            { name: "resource_type", in: "path", required: true, schema: { type: "string" } },
+            { name: "resource_id", in: "path", required: true, schema: { type: "string" } },
+          ],
+          responses: {
+            "200": { description: "SyncEnvelope tombstoned" },
+            "400": { description: "Missing Idempotency-Key or invalid If-Match" },
+            "401": { description: "Unauthorized" },
+            "403": { description: "Insufficient device scope" },
+            "404": { description: "Sync resource not found" },
+            "409": { description: "Revision conflict (If-Match) or idempotency conflict" },
+          },
+        },
+      },
       "/api/admin/overview": {
         get: {
           operationId: "adminGetOverview",
