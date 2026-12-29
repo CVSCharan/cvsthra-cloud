@@ -5,6 +5,7 @@ import type { AuthenticatedDevicePrincipal } from "../db/deviceStore";
 import { SyncError, type SyncOrigin, type SyncStore } from "../db/syncStore";
 import type { AuthenticatedActor } from "../security/auth";
 
+const MAX_SYNC_BODY_BYTES = 32 * 1024;
 const ALLOWED_RESOURCE_TYPES = new Set<AllowedSyncResourceType>([
   "routing_profile",
   "project",
@@ -124,7 +125,7 @@ export function registerSyncRoutes(
       if (err instanceof SyncError) {
         return c.json(
           errorBody(err.message, err.code, err.retryable),
-          err.statusCode as 400 | 401 | 403 | 404 | 409,
+          err.statusCode as 400 | 401 | 403 | 404 | 409 | 412 | 413 | 428,
         );
       }
       throw err;
@@ -153,7 +154,17 @@ export function registerSyncRoutes(
       }
 
       const ifMatchRevision = parseIfMatch(c.req.header("if-match"));
-      const parsedBody = PutSyncBodySchema.safeParse(await c.req.json().catch(() => null));
+      const rawText = await c.req.text();
+      if (Buffer.byteLength(rawText, "utf8") > MAX_SYNC_BODY_BYTES) {
+        throw new SyncError("Sync request payload exceeds 32 KiB limit.", 413, "PAYLOAD_TOO_LARGE");
+      }
+      let jsonBody: unknown = null;
+      try {
+        jsonBody = JSON.parse(rawText);
+      } catch {
+        jsonBody = null;
+      }
+      const parsedBody = PutSyncBodySchema.safeParse(jsonBody);
       if (!parsedBody.success) {
         throw new SyncError("Invalid sync PUT body.", 400, "INVALID_REQUEST");
       }
@@ -174,7 +185,7 @@ export function registerSyncRoutes(
       if (err instanceof SyncError) {
         return c.json(
           errorBody(err.message, err.code, err.retryable),
-          err.statusCode as 400 | 401 | 403 | 404 | 409,
+          err.statusCode as 400 | 401 | 403 | 404 | 409 | 412 | 413 | 428,
         );
       }
       throw err;
@@ -218,7 +229,7 @@ export function registerSyncRoutes(
       if (err instanceof SyncError) {
         return c.json(
           errorBody(err.message, err.code, err.retryable),
-          err.statusCode as 400 | 401 | 403 | 404 | 409,
+          err.statusCode as 400 | 401 | 403 | 404 | 409 | 412 | 413 | 428,
         );
       }
       throw err;

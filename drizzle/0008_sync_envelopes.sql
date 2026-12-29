@@ -51,9 +51,13 @@ CREATE TABLE IF NOT EXISTS public.sync_idempotency (
     request_hash BYTEA NOT NULL,
     status_code INTEGER NOT NULL,
     response_json JSONB NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '24 hours'),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, idempotency_key)
 );
+
+CREATE INDEX IF NOT EXISTS idx_sync_idempotency_expires_at
+    ON public.sync_idempotency (expires_at);
 
 -- 4. Enable and FORCE Row Level Security.
 ALTER TABLE public.sync_envelopes ENABLE ROW LEVEL SECURITY;

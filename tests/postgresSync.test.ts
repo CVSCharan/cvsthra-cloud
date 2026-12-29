@@ -261,7 +261,7 @@ describe.skipIf(!canRunPg)("PostgreSQL Phase 1B.3 S2 PostgresSyncStore RLS, If-M
       noContextClient.release();
     }
 
-    // 7. Concurrent update race with If-Match: 1 -> 1 succeeds (rev 2), 1 fails (409)
+    // 7. Concurrent update race with If-Match: 1 -> 1 succeeds (rev 2), 1 fails (412)
     const raceUpdate = await Promise.allSettled([
       store.putEnvelope({
         userId: USER_A,
@@ -293,7 +293,9 @@ describe.skipIf(!canRunPg)("PostgreSQL Phase 1B.3 S2 PostgresSyncStore RLS, If-M
       }),
     ]);
     expect(raceUpdate.filter((r) => r.status === "fulfilled").length).toBe(1);
-    expect(raceUpdate.filter((r) => r.status === "rejected").length).toBe(1);
+    const updateErr = raceUpdate.filter((r) => r.status === "rejected");
+    expect(updateErr.length).toBe(1);
+    expect(((updateErr[0] as PromiseRejectedResult).reason as SyncError).statusCode).toBe(412);
 
     // 8. Soft delete tombstone at rev 2 -> rev 3
     const deleted = await store.deleteEnvelope({
@@ -306,5 +308,40 @@ describe.skipIf(!canRunPg)("PostgreSQL Phase 1B.3 S2 PostgresSyncStore RLS, If-M
     });
     expect(deleted.envelope.revision).toBe(3);
     expect(deleted.envelope.deleted_at).not.toBeNull();
+
+    // 9. Missing If-Match on tombstoned resource -> 428; stale If-Match -> 412
+    await expect(
+      store.putEnvelope({
+        userId: USER_A,
+        resourceType: "routing_profile",
+        resourceId: "default",
+        origin: "cloud",
+        idempotencyKey: "pg-resurrect-missing",
+        ifMatchRevision: null,
+        rawDomainInput: {
+          id: "default",
+          policy_mode: "free_first",
+          paid_fallback_permitted: false,
+          strict_budget: true,
+        },
+      }),
+    ).rejects.toMatchObject({ statusCode: 428, code: "PRECONDITION_REQUIRED" });
+
+    await expect(
+      store.putEnvelope({
+        userId: USER_A,
+        resourceType: "routing_profile",
+        resourceId: "default",
+        origin: "cloud",
+        idempotencyKey: "pg-resurrect-stale",
+        ifMatchRevision: 2,
+        rawDomainInput: {
+          id: "default",
+          policy_mode: "free_first",
+          paid_fallback_permitted: false,
+          strict_budget: true,
+        },
+      }),
+    ).rejects.toMatchObject({ statusCode: 412, code: "PRECONDITION_FAILED" });
   });
 });

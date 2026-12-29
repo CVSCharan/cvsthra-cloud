@@ -227,7 +227,26 @@ describe("Phase 1B.3 S2 — Cloud Sync API (/api/sync/:resource_type/:resource_i
     });
     expect(crossGet.status).toBe(404);
 
-    // 9. Stale If-Match -> 409 CONFLICT
+    // 9. Missing If-Match on existing resource -> 428 PRECONDITION_REQUIRED
+    const missingIfMatch = await app.request("/api/sync/routing_profile/default", {
+      method: "PUT",
+      headers: {
+        ...headersA,
+        "Idempotency-Key": "idem-missing-ifmatch",
+      },
+      body: JSON.stringify({
+        payload: {
+          id: "default",
+          policy_mode: "free_only",
+          paid_fallback_permitted: false,
+          strict_budget: true,
+        },
+      }),
+    });
+    expect(missingIfMatch.status).toBe(428);
+    expect(((await missingIfMatch.json()) as { code: string }).code).toBe("PRECONDITION_REQUIRED");
+
+    // 10. Stale If-Match -> 412 PRECONDITION_FAILED
     const stalePut = await app.request("/api/sync/routing_profile/default", {
       method: "PUT",
       headers: {
@@ -244,10 +263,30 @@ describe("Phase 1B.3 S2 — Cloud Sync API (/api/sync/:resource_type/:resource_i
         },
       }),
     });
-    expect(stalePut.status).toBe(409);
-    expect(((await stalePut.json()) as { code: string }).code).toBe("CONFLICT");
+    expect(stalePut.status).toBe(412);
+    expect(((await stalePut.json()) as { code: string }).code).toBe("PRECONDITION_FAILED");
 
-    // 10. Valid update with If-Match: "1" -> 200, revision 2
+    // 11. Oversized body (>32 KiB) -> 413 PAYLOAD_TOO_LARGE
+    const oversizedPut = await app.request("/api/sync/routing_profile/default", {
+      method: "PUT",
+      headers: {
+        ...headersA,
+        "Idempotency-Key": "idem-oversize",
+        "If-Match": '"1"',
+      },
+      body: JSON.stringify({
+        payload: {
+          id: "default",
+          policy_mode: "free_only",
+          paid_fallback_permitted: false,
+          strict_budget: true,
+          primary_model: "x".repeat(34 * 1024),
+        },
+      }),
+    });
+    expect(oversizedPut.status).toBe(413);
+
+    // 12. Valid update with If-Match: "1" -> 200, revision 2
     const updateRes = await app.request("/api/sync/routing_profile/default", {
       method: "PUT",
       headers: {
@@ -267,7 +306,7 @@ describe("Phase 1B.3 S2 — Cloud Sync API (/api/sync/:resource_type/:resource_i
     expect(updateRes.status).toBe(200);
     expect(updateRes.headers.get("etag")).toBe('"2"');
 
-    // 11. Soft delete with If-Match: "2" -> 200, revision 3, deleted_at set
+    // 13. Soft delete with If-Match: "2" -> 200, revision 3, deleted_at set
     const delRes = await app.request("/api/sync/routing_profile/default", {
       method: "DELETE",
       headers: {
@@ -281,5 +320,70 @@ describe("Phase 1B.3 S2 — Cloud Sync API (/api/sync/:resource_type/:resource_i
     const delBody = (await delRes.json()) as { revision: number; deleted_at: string | null };
     expect(delBody.revision).toBe(3);
     expect(delBody.deleted_at).not.toBeNull();
+
+    // 14. Tombstone resurrection without matching If-Match fails with 412
+    const resurrectStale = await app.request("/api/sync/routing_profile/default", {
+      method: "PUT",
+      headers: {
+        ...headersA,
+        "Idempotency-Key": "idem-resurrect-stale",
+        "If-Match": '"2"',
+      },
+      body: JSON.stringify({
+        payload: {
+          id: "default",
+          policy_mode: "free_first",
+          paid_fallback_permitted: false,
+          strict_budget: true,
+        },
+      }),
+    });
+    expect(resurrectStale.status).toBe(412);
+
+    // 15. Revoked device credential is rejected with 401
+    const devices = await deviceStore.listDevices(USER_A);
+    const rwDevice = devices.find((d) => d.installationId === INSTALL_WRITE)!;
+    await deviceStore.revokeDevice({
+      userId: USER_A,
+      deviceId: rwDevice.id,
+      eventType: "revoked",
+      ipHash: "ip_test",
+    });
+    const revokedGet = await app.request("/api/sync/routing_profile/default", {
+      headers: { Authorization: `Bearer ${rwDeviceToken}` },
+    });
+    expect(revokedGet.status).toBe(401);
+
+    // 16. Expired device credential is rejected with 401
+    const expiredToken = await issueDeviceToken(deviceStore, USER_A, "55555555-5555-4555-8555-555555555555", [
+      "device:sync:read",
+    ]);
+    // Issue with negative TTL via direct store call to simulate expired token
+    const verifier = randomBytes(32).toString("base64url");
+    const challenge = createHash("sha256").update(verifier, "ascii").digest("base64url");
+    const { pairingCode } = await deviceStore.createPairingApproval({
+      userId: USER_A,
+      installationId: "66666666-6666-4666-8666-666666666666",
+      codeChallenge: challenge,
+      deviceName: "Expired Device",
+      platform: "linux",
+      scopes: ["device:sync:read"],
+      ttlSeconds: 300,
+      ipHash: "ip_test",
+    });
+    const issuedExpired = await deviceStore.exchangePairingCode({
+      pairingCode,
+      codeVerifier: verifier,
+      installationId: "66666666-6666-4666-8666-666666666666",
+      deviceName: "Expired Device",
+      platform: "linux",
+      tokenTtlDays: -1,
+      ipHash: "ip_test",
+    });
+    expect(expiredToken.length).toBeGreaterThan(10);
+    const expiredGet = await app.request("/api/sync/routing_profile/default", {
+      headers: { Authorization: `Bearer ${issuedExpired.deviceToken}` },
+    });
+    expect(expiredGet.status).toBe(401);
   });
 });

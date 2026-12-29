@@ -129,11 +129,13 @@ function validateAllowlistedPayload(input: {
   }
 }
 
+const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+
 export class InMemorySyncStore implements SyncStore {
   private readonly envelopes = new Map<string, SyncEnvelope>();
   private readonly idempotency = new Map<
     string,
-    { requestHashHex: string; statusCode: 200 | 201; envelope: SyncEnvelope }
+    { requestHashHex: string; statusCode: 200 | 201; envelope: SyncEnvelope; expiresAtMs: number }
   >();
 
   private envKey(userId: string, resourceType: AllowedSyncResourceType, resourceId: string): string {
@@ -175,7 +177,7 @@ export class InMemorySyncStore implements SyncStore {
 
     const idemKey = this.idemKey(input.userId, input.idempotencyKey);
     const existingIdem = this.idempotency.get(idemKey);
-    if (existingIdem) {
+    if (existingIdem && existingIdem.expiresAtMs > Date.now()) {
       if (existingIdem.requestHashHex !== reqHashHex) {
         throw new SyncError(
           "Idempotency-Key reused with different request parameters.",
@@ -199,18 +201,25 @@ export class InMemorySyncStore implements SyncStore {
       if (input.ifMatchRevision !== null && input.ifMatchRevision !== 0) {
         throw new SyncError(
           "Precondition failed: resource does not exist for given If-Match revision.",
-          409,
-          "CONFLICT",
+          412,
+          "PRECONDITION_FAILED",
         );
       }
       statusCode = 201;
       nextRevision = 1;
     } else {
-      if (input.ifMatchRevision === null || input.ifMatchRevision !== current.revision) {
+      if (input.ifMatchRevision === null) {
         throw new SyncError(
-          `Revision conflict: expected If-Match=${current.revision}.`,
-          409,
-          "CONFLICT",
+          `Precondition required: provide If-Match="${current.revision}".`,
+          428,
+          "PRECONDITION_REQUIRED",
+        );
+      }
+      if (input.ifMatchRevision !== current.revision) {
+        throw new SyncError(
+          `Precondition failed: expected If-Match="${current.revision}".`,
+          412,
+          "PRECONDITION_FAILED",
         );
       }
       statusCode = 200;
@@ -229,6 +238,7 @@ export class InMemorySyncStore implements SyncStore {
       requestHashHex: reqHashHex,
       statusCode,
       envelope: structuredClone(envelope),
+      expiresAtMs: Date.now() + IDEMPOTENCY_TTL_MS,
     });
 
     return { statusCode, envelope, replayed: false };
@@ -246,7 +256,7 @@ export class InMemorySyncStore implements SyncStore {
 
     const idemKey = this.idemKey(input.userId, input.idempotencyKey);
     const existingIdem = this.idempotency.get(idemKey);
-    if (existingIdem) {
+    if (existingIdem && existingIdem.expiresAtMs > Date.now()) {
       if (existingIdem.requestHashHex !== reqHashHex) {
         throw new SyncError(
           "Idempotency-Key reused with different request parameters.",
@@ -266,11 +276,18 @@ export class InMemorySyncStore implements SyncStore {
     if (!current) {
       throw new SyncError("Sync resource not found.", 404, "NOT_FOUND");
     }
-    if (input.ifMatchRevision === null || input.ifMatchRevision !== current.revision) {
+    if (input.ifMatchRevision === null) {
       throw new SyncError(
-        `Revision conflict: expected If-Match=${current.revision}.`,
-        409,
-        "CONFLICT",
+        `Precondition required: provide If-Match="${current.revision}".`,
+        428,
+        "PRECONDITION_REQUIRED",
+      );
+    }
+    if (input.ifMatchRevision !== current.revision) {
+      throw new SyncError(
+        `Precondition failed: expected If-Match="${current.revision}".`,
+        412,
+        "PRECONDITION_FAILED",
       );
     }
 
@@ -289,6 +306,7 @@ export class InMemorySyncStore implements SyncStore {
       requestHashHex: reqHashHex,
       statusCode: 200,
       envelope: structuredClone(envelope),
+      expiresAtMs: Date.now() + IDEMPOTENCY_TTL_MS,
     });
 
     return { statusCode: 200, envelope, replayed: false };
@@ -375,6 +393,11 @@ export class PostgresSyncStore implements SyncStore {
     });
 
     return this.withTenant(input.userId, async (tx) => {
+      await tx.query(
+        `DELETE FROM public.sync_idempotency WHERE user_id = $1 AND expires_at <= NOW()`,
+        [input.userId],
+      );
+
       const idemRes = await tx.query<{
         request_hash: Buffer;
         status_code: number;
@@ -382,7 +405,7 @@ export class PostgresSyncStore implements SyncStore {
       }>(
         `SELECT request_hash, status_code, response_json
          FROM public.sync_idempotency
-         WHERE user_id = $1 AND idempotency_key = $2
+         WHERE user_id = $1 AND idempotency_key = $2 AND expires_at > NOW()
          FOR UPDATE`,
         [input.userId, input.idempotencyKey],
       );
@@ -418,8 +441,8 @@ export class PostgresSyncStore implements SyncStore {
         if (input.ifMatchRevision !== null && input.ifMatchRevision !== 0) {
           throw new SyncError(
             "Precondition failed: resource does not exist for given If-Match revision.",
-            409,
-            "CONFLICT",
+            412,
+            "PRECONDITION_FAILED",
           );
         }
         const inserted = await tx.query<SyncEnvelopeRow>(
@@ -448,11 +471,18 @@ export class PostgresSyncStore implements SyncStore {
         savedRow = inserted.rows[0];
       } else {
         const current = existingRes.rows[0];
-        if (input.ifMatchRevision === null || input.ifMatchRevision !== current.revision) {
+        if (input.ifMatchRevision === null) {
           throw new SyncError(
-            `Revision conflict: expected If-Match=${current.revision}.`,
-            409,
-            "CONFLICT",
+            `Precondition required: provide If-Match="${current.revision}".`,
+            428,
+            "PRECONDITION_REQUIRED",
+          );
+        }
+        if (input.ifMatchRevision !== current.revision) {
+          throw new SyncError(
+            `Precondition failed: expected If-Match="${current.revision}".`,
+            412,
+            "PRECONDITION_FAILED",
           );
         }
         const updated = await tx.query<SyncEnvelopeRow>(
@@ -517,6 +547,11 @@ export class PostgresSyncStore implements SyncStore {
     });
 
     return this.withTenant(input.userId, async (tx) => {
+      await tx.query(
+        `DELETE FROM public.sync_idempotency WHERE user_id = $1 AND expires_at <= NOW()`,
+        [input.userId],
+      );
+
       const idemRes = await tx.query<{
         request_hash: Buffer;
         status_code: number;
@@ -524,7 +559,7 @@ export class PostgresSyncStore implements SyncStore {
       }>(
         `SELECT request_hash, status_code, response_json
          FROM public.sync_idempotency
-         WHERE user_id = $1 AND idempotency_key = $2
+         WHERE user_id = $1 AND idempotency_key = $2 AND expires_at > NOW()
          FOR UPDATE`,
         [input.userId, input.idempotencyKey],
       );
@@ -558,11 +593,18 @@ export class PostgresSyncStore implements SyncStore {
       }
 
       const current = existingRes.rows[0];
-      if (input.ifMatchRevision === null || input.ifMatchRevision !== current.revision) {
+      if (input.ifMatchRevision === null) {
         throw new SyncError(
-          `Revision conflict: expected If-Match=${current.revision}.`,
-          409,
-          "CONFLICT",
+          `Precondition required: provide If-Match="${current.revision}".`,
+          428,
+          "PRECONDITION_REQUIRED",
+        );
+      }
+      if (input.ifMatchRevision !== current.revision) {
+        throw new SyncError(
+          `Precondition failed: expected If-Match="${current.revision}".`,
+          412,
+          "PRECONDITION_FAILED",
         );
       }
 
