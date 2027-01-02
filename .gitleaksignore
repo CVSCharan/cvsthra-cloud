@@ -1,0 +1,2 @@
+# REL-11: Demonstrably synthetic placeholder in ArchitectureCanvas.tsx illustrating secret_guard.py redaction (commit 6f92dd74).
+6f92dd74165e0f6e6588936ca01cf4acc59a173c:web/src/components/ArchitectureCanvas.tsx:generic-api-key:41
