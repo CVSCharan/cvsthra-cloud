@@ -71,7 +71,7 @@ jobs:
           TEST_POSTGRES_URL: postgres://postgres:postgres_ci_password@127.0.0.1:5432/orp_test
         run: bun run test:pg
 
-      - name: Rehearse PostgreSQL backup and restoration (REL-16)
+      - name: Rehearse PostgreSQL backup and restoration (REL-16 / PUB-03)
         env:
           PGPASSWORD: postgres_ci_password
         run: |
@@ -80,7 +80,28 @@ jobs:
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS orp_restore_test;"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE orp_restore_test;"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -f /tmp/orp_test.sql > /dev/null
-          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -c "SELECT COUNT(*) FROM devices;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -c "
+            DO \$\$
+            DECLARE
+              rls_count INT;
+              pol_count INT;
+              con_count INT;
+            BEGIN
+              SELECT COUNT(*) INTO rls_count FROM pg_class WHERE relname IN ('devices','sync_envelopes') AND relrowsecurity AND relforcerowsecurity;
+              IF rls_count <> 2 THEN
+                RAISE EXCEPTION 'Expected FORCE RLS on devices and sync_envelopes, got %', rls_count;
+              END IF;
+              SELECT COUNT(*) INTO pol_count FROM pg_policies WHERE tablename IN ('devices','sync_envelopes');
+              IF pol_count < 2 THEN
+                RAISE EXCEPTION 'Expected RLS policies on restored tables, got %', pol_count;
+              END IF;
+              SELECT COUNT(*) INTO con_count FROM pg_constraint WHERE conrelid IN ('devices'::regclass, 'sync_envelopes'::regclass);
+              IF con_count < 2 THEN
+                RAISE EXCEPTION 'Expected schema constraints on restored tables, got %', con_count;
+              END IF;
+            END \$\$;
+          "
+          REQUIRE_PG_TESTS=1 TEST_POSTGRES_URL="postgres://postgres:postgres_ci_password@127.0.0.1:5432/orp_restore_test" bun run test:pg
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS orp_restore_test;"
 
   secret-scan:
