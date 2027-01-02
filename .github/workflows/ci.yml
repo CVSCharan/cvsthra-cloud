@@ -73,12 +73,12 @@ jobs:
           PGPASSWORD: postgres_ci_password
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          pg_dump -h 127.0.0.1 -U postgres -Fc orp_test -f /tmp/orp_test.dump
-          psql -h 127.0.0.1 -U postgres -c "DROP DATABASE IF EXISTS orp_restore_test;"
-          psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE orp_restore_test;"
-          pg_restore -h 127.0.0.1 -U postgres -d orp_restore_test --no-owner --no-acl /tmp/orp_test.dump
-          psql -h 127.0.0.1 -U postgres -d orp_restore_test -c "SELECT COUNT(*) FROM devices;"
-          psql -h 127.0.0.1 -U postgres -c "DROP DATABASE IF EXISTS orp_restore_test;"
+          pg_dump -h 127.0.0.1 -U postgres --no-owner --no-acl orp_test | grep -v '^SET transaction_timeout' > /tmp/orp_test.sql
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS orp_restore_test;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE orp_restore_test;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -f /tmp/orp_test.sql > /dev/null
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -c "SELECT COUNT(*) FROM devices;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS orp_restore_test;"
 
   secret-scan:
     runs-on: ubuntu-latest
