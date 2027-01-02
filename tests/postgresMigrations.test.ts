@@ -35,6 +35,13 @@ const initdbBin = findBin("initdb");
 const pgCtlBin = findBin("pg_ctl");
 const testPostgresUrl = process.env.TEST_POSTGRES_URL?.trim() || "";
 const canRunPg = Boolean(testPostgresUrl || (initdbBin && pgCtlBin));
+const requirePgTests = process.env.REQUIRE_PG_TESTS === "1";
+
+if (requirePgTests && !canRunPg) {
+  throw new Error(
+    "PostgreSQL integration tests are required (REQUIRE_PG_TESTS=1) but neither TEST_POSTGRES_URL nor local Postgres binaries were found.",
+  );
+}
 
 describe.skipIf(!canRunPg)("PostgreSQL SQL migration runner (0000..0006)", () => {
   let pgDir = "";

@@ -37,10 +37,14 @@ jobs:
         run: bunx playwright install chromium && bun run test:e2e
 
   postgres-integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        pg_version: ["16", "17"]
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.pg_version }}
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres_ci_password
@@ -61,11 +65,23 @@ jobs:
       - name: Install backend deps
         run: bun install --frozen-lockfile
 
-      - name: Run PostgreSQL budget, concurrency & RLS integration tests
+      - name: Run all 5 PostgreSQL integration suites sequentially
         env:
           REQUIRE_PG_TESTS: "1"
           TEST_POSTGRES_URL: postgres://postgres:postgres_ci_password@127.0.0.1:5432/orp_test
-        run: bun test ./tests/postgresBudget.test.ts
+        run: bun run test:pg
+
+      - name: Rehearse PostgreSQL backup and restoration (REL-16)
+        env:
+          PGPASSWORD: postgres_ci_password
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          pg_dump -h 127.0.0.1 -U postgres --no-owner --no-acl orp_test | grep -v '^SET transaction_timeout' > /tmp/orp_test.sql
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS orp_restore_test;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE orp_restore_test;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -f /tmp/orp_test.sql > /dev/null
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -c "SELECT COUNT(*) FROM devices;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS orp_restore_test;"
 
   secret-scan:
     runs-on: ubuntu-latest

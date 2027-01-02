@@ -36,6 +36,13 @@ const pgCtlBin = findBin("pg_ctl");
 const psqlBin = findBin("psql");
 const testPostgresUrl = process.env.TEST_POSTGRES_URL?.trim() || "";
 const canRunPg = Boolean(testPostgresUrl || (initdbBin && pgCtlBin && psqlBin));
+const requirePgTests = process.env.REQUIRE_PG_TESTS === "1";
+
+if (requirePgTests && !canRunPg) {
+  throw new Error(
+    "PostgreSQL integration tests are required (REQUIRE_PG_TESTS=1) but neither TEST_POSTGRES_URL nor local Postgres binaries were found.",
+  );
+}
 
 describe.skipIf(!canRunPg)("PostgreSQL 0005 conversational workspace RLS isolation", () => {
   let pgDir = "";

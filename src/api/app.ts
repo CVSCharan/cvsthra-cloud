@@ -6,6 +6,8 @@ import { cors } from "hono/cors";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
 import { registerConversationRoutes } from "./conversations";
+import { registerDeviceRoutes } from "./devices";
+import { registerSyncRoutes } from "./sync";
 import { buildOpenApiSpec, renderApiLandingHtml, renderScalarDocsHtml } from "./docs";
 import { handleMcpRequest } from "./mcp";
 import {
@@ -26,6 +28,12 @@ import {
   type PricingPolicy,
 } from "./pricing";
 import type { AppConfig } from "../config";
+import {
+  type AuthenticatedDevicePrincipal,
+  type DeviceStore,
+  InMemoryDeviceStore,
+} from "../db/deviceStore";
+import { InMemorySyncStore, type SyncStore } from "../db/syncStore";
 import type { CloudJobRecord, CloudRepository, RoleType } from "../db/repository";
 import {
   type AuthenticatedActor,
@@ -114,6 +122,8 @@ function serializeJob(job: CloudJobRecord) {
 export function createApp(deps: {
   repo: CloudRepository;
   config: AppConfig;
+  deviceStore?: DeviceStore;
+  syncStore?: SyncStore;
   fetchImpl?: typeof fetch;
   getPeerIp?: (req: Request) => string | null | undefined;
   budgetOptions?: {
@@ -125,6 +135,8 @@ export function createApp(deps: {
   };
 }) {
   const { repo, config } = deps;
+  const deviceStore = deps.deviceStore ?? new InMemoryDeviceStore();
+  const syncStore = deps.syncStore ?? new InMemorySyncStore();
   const fetchFn = deps.fetchImpl ?? fetch;
   const reservationTtlMs = deps.budgetOptions?.reservationTtlMs ?? 120_000;
   const heartbeatIntervalMs = deps.budgetOptions?.heartbeatIntervalMs ?? 30_000;
@@ -133,6 +145,7 @@ export function createApp(deps: {
   const app = new Hono<{
     Variables: {
       actor: AuthenticatedActor;
+      devicePrincipal?: AuthenticatedDevicePrincipal | null;
     };
   }>();
 
@@ -165,6 +178,33 @@ export function createApp(deps: {
 
   app.use("*", async (c, next) => {
     try {
+      const authHeader = c.req.header("authorization") ?? "";
+      const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+      if (bearerMatch && bearerMatch[1].trim().startsWith("cvsthra_dev_")) {
+        const rawDeviceToken = bearerMatch[1].trim();
+        const devicePrincipal = await deviceStore.authenticateDeviceToken(rawDeviceToken);
+        const ipHeaders = new Headers(c.req.raw.headers);
+        ipHeaders.delete("authorization");
+        ipHeaders.delete("cookie");
+        const actor = await resolveActor(ipHeaders, {
+          jwtSecret: config.jwtSecret,
+          ipHashSalt: config.ipHashSalt,
+          peerIp: deps.getPeerIp?.(c.req.raw) ?? null,
+          trustedProxyHops: config.trustedProxyHops,
+          trustedProxyIps: config.trustedProxyIpList,
+          isRevoked: async () => false,
+          resolveUserRole: async () => "member",
+        });
+        c.set("actor", {
+          ...actor,
+          isAuthenticated: false,
+          userId: null,
+        });
+        c.set("devicePrincipal", devicePrincipal);
+        await next();
+        return;
+      }
+
       const actor = await resolveActor(c.req.raw.headers, {
         jwtSecret: config.jwtSecret,
         ipHashSalt: config.ipHashSalt,
@@ -1601,6 +1641,15 @@ export function createApp(deps: {
       catalog: deps.budgetOptions?.pricingCatalog,
       policy: deps.budgetOptions?.pricingPolicy,
     },
+  });
+
+  registerDeviceRoutes(app, {
+    deviceStore,
+    pairingSecret: config.jwtSecret,
+  });
+
+  registerSyncRoutes(app, {
+    syncStore,
   });
 
   app.post("/mcp", async (c) => {
