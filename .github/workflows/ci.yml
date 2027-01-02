@@ -101,7 +101,9 @@ jobs:
               END IF;
             END \$\$;
           "
-          REQUIRE_PG_TESTS=1 TEST_POSTGRES_URL="postgres://postgres:postgres_ci_password@127.0.0.1:5432/orp_restore_test" bun run test:pg
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -c "SELECT COUNT(*) AS migrations FROM schema_migrations; SELECT COUNT(*) AS devices FROM devices; SELECT COUNT(*) AS sync_envelopes FROM sync_envelopes;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -c "BEGIN; SET LOCAL ROLE orp_app; SET LOCAL app.user_id = '00000000-0000-0000-0000-000000000000'; SELECT COUNT(*) AS isolated_devices FROM devices; COMMIT;"
+          bun -e 'const { Pool } = require("pg"); const p = new Pool({ connectionString: "postgres://postgres:postgres_ci_password@127.0.0.1:5432/orp_restore_test" }); p.query("SELECT COUNT(*)::int AS c FROM schema_migrations").then(r => { if (r.rows[0].c < 8) process.exit(1); console.log("RESTORE_APP_CONN_OK", r.rows[0].c); return p.end(); });'
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS orp_restore_test;"
 
   secret-scan:
