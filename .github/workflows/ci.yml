@@ -71,16 +71,39 @@ jobs:
           TEST_POSTGRES_URL: postgres://postgres:postgres_ci_password@127.0.0.1:5432/orp_test
         run: bun run test:pg
 
-      - name: Rehearse PostgreSQL backup and restoration (REL-16)
+      - name: Rehearse PostgreSQL backup and restoration (REL-16 / PUB-03)
         env:
           PGPASSWORD: postgres_ci_password
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          pg_dump -h 127.0.0.1 -U postgres --no-owner --no-acl orp_test | grep -v '^SET transaction_timeout' > /tmp/orp_test.sql
+          pg_dump -h 127.0.0.1 -U postgres --no-owner orp_test | grep -v '^SET transaction_timeout' > /tmp/orp_test.sql
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS orp_restore_test;"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE orp_restore_test;"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -f /tmp/orp_test.sql > /dev/null
-          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -c "SELECT COUNT(*) FROM devices;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -c "
+            DO \$\$
+            DECLARE
+              rls_count INT;
+              pol_count INT;
+              con_count INT;
+            BEGIN
+              SELECT COUNT(*) INTO rls_count FROM pg_class WHERE relname IN ('devices','sync_envelopes') AND relrowsecurity AND relforcerowsecurity;
+              IF rls_count <> 2 THEN
+                RAISE EXCEPTION 'Expected FORCE RLS on devices and sync_envelopes, got %', rls_count;
+              END IF;
+              SELECT COUNT(*) INTO pol_count FROM pg_policies WHERE tablename IN ('devices','sync_envelopes');
+              IF pol_count < 2 THEN
+                RAISE EXCEPTION 'Expected RLS policies on restored tables, got %', pol_count;
+              END IF;
+              SELECT COUNT(*) INTO con_count FROM pg_constraint WHERE conrelid IN ('devices'::regclass, 'sync_envelopes'::regclass);
+              IF con_count < 2 THEN
+                RAISE EXCEPTION 'Expected schema constraints on restored tables, got %', con_count;
+              END IF;
+            END \$\$;
+          "
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -c "SELECT COUNT(*) AS users FROM users; SELECT COUNT(*) AS devices FROM devices; SELECT COUNT(*) AS sync_envelopes FROM sync_envelopes;"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -d orp_restore_test -c "BEGIN; SET LOCAL ROLE orp_app; SET LOCAL app.user_id = '00000000-0000-0000-0000-000000000000'; SELECT COUNT(*) AS isolated_sync_envelopes FROM sync_envelopes; COMMIT;"
+          bun -e 'const { Pool } = require("pg"); const p = new Pool({ connectionString: "postgres://postgres:postgres_ci_password@127.0.0.1:5432/orp_restore_test" }); p.query("SELECT table_name FROM information_schema.tables WHERE table_schema = '\''public'\''").then(r => { if (r.rows.length < 5) process.exit(1); console.log("RESTORE_APP_CONN_OK", r.rows.length); return p.end(); });'
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS orp_restore_test;"
 
   secret-scan:
